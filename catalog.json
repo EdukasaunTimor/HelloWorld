@@ -7,6 +7,13 @@
       "title": "Lesson 1.1.1 (Test Recording)",
       "file": "./audio/K7-1-1-1.m4a",
       "format": "m4a"
+    },
+    {
+      "id": "K7-1-1-2",
+      "grade": "K7",
+      "title": "Lesson 1.1.2",
+      "file": "./audio/K7-1-1-2.m4a",
+      "format": "m4a"
     }
   ]
 }
