@@ -47,6 +47,23 @@
       width: 100%;
       margin-top: 0.5rem;
     }
+    #transcript-section {
+      margin-top: 1rem;
+      padding: 0.85rem 1rem;
+      border: 1px solid currentColor;
+      border-radius: 6px;
+      opacity: 0.92;
+    }
+    #transcript-section h2 {
+      font-size: 0.95rem;
+      margin: 0 0 0.4rem;
+    }
+    #transcript-text {
+      margin: 0;
+      white-space: pre-line;
+      font-size: 0.95rem;
+      line-height: 1.5;
+    }
     #video-section {
       margin-top: 1.25rem;
       display: none;
@@ -116,6 +133,11 @@
   <div id="lesson-list"></div>
   <audio id="player" controls preload="none"></audio>
 
+  <section id="transcript-section" aria-label="Audio transcript" hidden>
+    <h2>Transcript</h2>
+    <p id="transcript-text"></p>
+  </section>
+
   <section id="video-section" aria-label="Lesson video preview">
     <div class="video-frame">
       <iframe
@@ -144,6 +166,8 @@
     const periodSelect = document.getElementById("period-select");
     const listEl = document.getElementById("lesson-list");
     const playerEl = document.getElementById("player");
+    const transcriptSectionEl = document.getElementById("transcript-section");
+    const transcriptTextEl = document.getElementById("transcript-text");
     const videoSectionEl = document.getElementById("video-section");
     const videoIframeEl = document.getElementById("video-iframe");
     const videoNoteEl = document.getElementById("video-note");
@@ -173,6 +197,17 @@
       if (savedPeriod && [...periodSelect.options].some((o) => o.value === savedPeriod)) {
         periodSelect.value = savedPeriod;
       }
+    }
+
+    function updateTranscript(lesson) {
+      const text = lesson && typeof lesson.transcript === "string" ? lesson.transcript.trim() : "";
+      if (!text) {
+        transcriptTextEl.textContent = "";
+        transcriptSectionEl.hidden = true;
+        return;
+      }
+      transcriptTextEl.textContent = text;
+      transcriptSectionEl.hidden = false;
     }
 
     function updateVideoPreview(lesson) {
@@ -230,6 +265,7 @@
           activeLessonFile = lesson.file;
           playerEl.src = lesson.file;
           playerEl.play().catch(() => {});
+          updateTranscript(lesson);
           updateVideoPreview(lesson);
           renderLessons();
         });
