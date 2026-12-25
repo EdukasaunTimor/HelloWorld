@@ -51,11 +51,15 @@
       opacity: 0.8;
       font-size: 0.95rem;
     }
+    footer {
+      margin-top: 2rem;
+      display: flex;
+      justify-content: center;
+    }
   </style>
 </head>
 <body>
   <h1>English audio files</h1>
-  <p id="status">Checking connection...</p>
 
   <div class="filters">
     <label for="grade-select">
@@ -80,11 +84,14 @@
   <div id="lesson-list"></div>
   <audio id="player" controls preload="none"></audio>
 
+  <footer>
+    <img src="./icon.png" alt="Edukasaun Timor" width="96" height="96" />
+  </footer>
+
   <script>
     const STORAGE_GRADE_KEY = "edukasaun_grade";
     const STORAGE_PERIOD_KEY = "edukasaun_period";
 
-    const statusEl = document.getElementById("status");
     const gradeSelect = document.getElementById("grade-select");
     const periodSelect = document.getElementById("period-select");
     const listEl = document.getElementById("lesson-list");
@@ -92,14 +99,6 @@
 
     let allLessons = [];
     let activeLessonFile = "";
-
-    function updateStatus() {
-      statusEl.textContent = navigator.onLine ? "Online" : "Offline (cached)";
-    }
-
-    updateStatus();
-    window.addEventListener("online", updateStatus);
-    window.addEventListener("offline", updateStatus);
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -183,6 +182,5 @@
         listEl.textContent = "Could not load catalog.json.";
       });
   </script>
-  <img src="./icon.png" alt="Edukasaun Timor" width="96" height="96" />
 </body>
 </html>
