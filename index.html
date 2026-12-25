@@ -54,7 +54,14 @@
     footer {
       margin-top: 2rem;
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    #cache-status {
+      font-size: 0.85rem;
+      opacity: 0.75;
+      margin: 0;
     }
   </style>
 </head>
@@ -86,16 +93,19 @@
 
   <footer>
     <img src="./icon.png" alt="Edukasaun Timor" width="96" height="96" />
+    <p id="cache-status"></p>
   </footer>
 
   <script>
     const STORAGE_GRADE_KEY = "edukasaun_grade";
     const STORAGE_PERIOD_KEY = "edukasaun_period";
+    const AUDIO_CACHE = "audio-cache-v1";
 
     const gradeSelect = document.getElementById("grade-select");
     const periodSelect = document.getElementById("period-select");
     const listEl = document.getElementById("lesson-list");
     const playerEl = document.getElementById("player");
+    const cacheStatusEl = document.getElementById("cache-status");
 
     let allLessons = [];
     let activeLessonFile = "";
@@ -165,6 +175,35 @@
       });
     }
 
+    async function syncAudioInBackground(lessons) {
+      if (!("caches" in window) || lessons.length === 0) return;
+
+      const cache = await caches.open(AUDIO_CACHE);
+      let cachedCount = 0;
+
+      for (const lesson of lessons) {
+        const existing = await cache.match(lesson.file);
+        if (existing) {
+          cachedCount += 1;
+          continue;
+        }
+
+        if (!navigator.onLine) continue;
+
+        try {
+          const response = await fetch(lesson.file);
+          if (response.ok) {
+            await cache.put(lesson.file, response);
+            cachedCount += 1;
+          }
+        } catch {
+          // Skip for now; will retry on a later online visit
+        }
+      }
+
+      cacheStatusEl.textContent = `Offline audio: ${cachedCount} / ${lessons.length}`;
+    }
+
     loadSavedFilters();
     gradeSelect.addEventListener("change", renderLessons);
     periodSelect.addEventListener("change", renderLessons);
@@ -177,6 +216,7 @@
       .then((data) => {
         allLessons = Array.isArray(data.lessons) ? data.lessons : [];
         renderLessons();
+        syncAudioInBackground(allLessons);
       })
       .catch(() => {
         listEl.textContent = "Could not load catalog.json.";
