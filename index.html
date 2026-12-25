@@ -47,6 +47,31 @@
       width: 100%;
       margin-top: 0.5rem;
     }
+    #video-section {
+      margin-top: 1.25rem;
+      display: none;
+    }
+    #video-section.visible {
+      display: block;
+    }
+    .video-frame {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .video-frame iframe {
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+    .video-note {
+      font-size: 0.85rem;
+      opacity: 0.8;
+      margin-top: 0.4rem;
+    }
     .empty-state {
       opacity: 0.8;
       font-size: 0.95rem;
@@ -91,6 +116,20 @@
   <div id="lesson-list"></div>
   <audio id="player" controls preload="none"></audio>
 
+  <section id="video-section" aria-label="Lesson video preview">
+    <div class="video-frame">
+      <iframe
+        id="video-iframe"
+        title="Lesson video preview"
+        loading="lazy"
+        referrerpolicy="strict-origin-when-cross-origin"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+        allowfullscreen
+      ></iframe>
+    </div>
+    <p id="video-note" class="video-note"></p>
+  </section>
+
   <footer>
     <img src="./icon.png" alt="Edukasaun Timor" width="96" height="96" />
     <p id="cache-status"></p>
@@ -105,6 +144,9 @@
     const periodSelect = document.getElementById("period-select");
     const listEl = document.getElementById("lesson-list");
     const playerEl = document.getElementById("player");
+    const videoSectionEl = document.getElementById("video-section");
+    const videoIframeEl = document.getElementById("video-iframe");
+    const videoNoteEl = document.getElementById("video-note");
     const cacheStatusEl = document.getElementById("cache-status");
 
     let allLessons = [];
@@ -131,6 +173,26 @@
       if (savedPeriod && [...periodSelect.options].some((o) => o.value === savedPeriod)) {
         periodSelect.value = savedPeriod;
       }
+    }
+
+    function updateVideoPreview(lesson) {
+      const videoId = lesson && typeof lesson.youtubeId === "string" ? lesson.youtubeId.trim() : "";
+      if (!videoId) {
+        videoIframeEl.removeAttribute("src");
+        videoSectionEl.classList.remove("visible");
+        videoNoteEl.textContent = "";
+        return;
+      }
+
+      videoSectionEl.classList.add("visible");
+      if (!navigator.onLine) {
+        videoIframeEl.removeAttribute("src");
+        videoNoteEl.textContent = "Video preview requires internet; audio stays available offline.";
+        return;
+      }
+
+      videoIframeEl.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}`;
+      videoNoteEl.textContent = "Previewing via YouTube (streaming only, not cached offline).";
     }
 
     function renderLessons() {
@@ -168,6 +230,7 @@
           activeLessonFile = lesson.file;
           playerEl.src = lesson.file;
           playerEl.play().catch(() => {});
+          updateVideoPreview(lesson);
           renderLessons();
         });
 
