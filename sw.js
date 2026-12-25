@@ -1,4 +1,4 @@
-const CACHE_NAME = "hello-pwa-v3";
+const CACHE_NAME = "hello-pwa-v4";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
 
 self.addEventListener("install", (event) => {
