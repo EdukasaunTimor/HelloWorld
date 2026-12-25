@@ -11,6 +11,23 @@
       margin: 1.5rem;
       line-height: 1.4;
     }
+    .filters {
+      display: flex;
+      gap: 0.75rem;
+      margin: 1rem 0;
+      flex-wrap: wrap;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      font-size: 0.9rem;
+      flex: 1 1 120px;
+    }
+    select {
+      padding: 0.6rem;
+      font-size: 1rem;
+    }
     #lesson-list {
       display: flex;
       flex-direction: column;
@@ -22,9 +39,17 @@
       padding: 0.75rem 1rem;
       font-size: 1rem;
     }
+    button.active {
+      outline: 2px solid currentColor;
+      font-weight: 600;
+    }
     audio {
       width: 100%;
       margin-top: 0.5rem;
+    }
+    .empty-state {
+      opacity: 0.8;
+      font-size: 0.95rem;
     }
   </style>
 </head>
@@ -33,13 +58,41 @@
   <img src="./icon.png" alt="Edukasaun Timor" width="96" height="96" />
   <p id="status">Checking connection...</p>
 
+  <div class="filters">
+    <label for="grade-select">
+      Grade
+      <select id="grade-select">
+        <option value="7">Grade 7</option>
+        <option value="8">Grade 8</option>
+        <option value="9">Grade 9</option>
+      </select>
+    </label>
+
+    <label for="period-select">
+      Period
+      <select id="period-select">
+        <option value="1">Period 1</option>
+        <option value="2">Period 2</option>
+        <option value="3">Period 3</option>
+      </select>
+    </label>
+  </div>
+
   <div id="lesson-list"></div>
   <audio id="player" controls preload="none"></audio>
 
   <script>
+    const STORAGE_GRADE_KEY = "edukasaun_grade";
+    const STORAGE_PERIOD_KEY = "edukasaun_period";
+
     const statusEl = document.getElementById("status");
+    const gradeSelect = document.getElementById("grade-select");
+    const periodSelect = document.getElementById("period-select");
     const listEl = document.getElementById("lesson-list");
     const playerEl = document.getElementById("player");
+
+    let allLessons = [];
+    let activeLessonFile = "";
 
     function updateStatus() {
       statusEl.textContent = navigator.onLine ? "Online" : "Offline (cached)";
@@ -55,22 +108,77 @@
       });
     }
 
+    function normalizeNumber(value) {
+      const match = String(value ?? "").match(/\d+/);
+      return match ? match[0] : "";
+    }
+
+    function loadSavedFilters() {
+      const savedGrade = localStorage.getItem(STORAGE_GRADE_KEY);
+      const savedPeriod = localStorage.getItem(STORAGE_PERIOD_KEY);
+
+      if (savedGrade && [...gradeSelect.options].some((o) => o.value === savedGrade)) {
+        gradeSelect.value = savedGrade;
+      }
+      if (savedPeriod && [...periodSelect.options].some((o) => o.value === savedPeriod)) {
+        periodSelect.value = savedPeriod;
+      }
+    }
+
+    function renderLessons() {
+      const selectedGrade = normalizeNumber(gradeSelect.value);
+      const selectedPeriod = normalizeNumber(periodSelect.value);
+
+      localStorage.setItem(STORAGE_GRADE_KEY, selectedGrade);
+      localStorage.setItem(STORAGE_PERIOD_KEY, selectedPeriod);
+
+      const matches = allLessons.filter((lesson) => {
+        const lessonGrade = normalizeNumber(lesson.grade);
+        const lessonPeriod = normalizeNumber(lesson.period);
+        return lessonGrade === selectedGrade && lessonPeriod === selectedPeriod;
+      });
+
+      listEl.innerHTML = "";
+
+      if (matches.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "empty-state";
+        empty.textContent = `No audio lessons for Grade ${selectedGrade}, Period ${selectedPeriod} yet.`;
+        listEl.appendChild(empty);
+        return;
+      }
+
+      matches.forEach((lesson) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = `${lesson.id} — ${lesson.title}`;
+        if (lesson.file === activeLessonFile) {
+          btn.classList.add("active");
+        }
+
+        btn.addEventListener("click", () => {
+          activeLessonFile = lesson.file;
+          playerEl.src = lesson.file;
+          playerEl.play().catch(() => {});
+          renderLessons();
+        });
+
+        listEl.appendChild(btn);
+      });
+    }
+
+    loadSavedFilters();
+    gradeSelect.addEventListener("change", renderLessons);
+    periodSelect.addEventListener("change", renderLessons);
+
     fetch("./catalog.json")
       .then((res) => {
         if (!res.ok) throw new Error("Catalog fetch failed");
         return res.json();
       })
       .then((data) => {
-        data.lessons.forEach((lesson) => {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.textContent = `${lesson.id} — ${lesson.title}`;
-          btn.addEventListener("click", () => {
-            playerEl.src = lesson.file;
-            playerEl.play().catch(() => {});
-          });
-          listEl.appendChild(btn);
-        });
+        allLessons = Array.isArray(data.lessons) ? data.lessons : [];
+        renderLessons();
       })
       .catch(() => {
         listEl.textContent = "Could not load catalog.json.";
