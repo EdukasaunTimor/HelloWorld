@@ -1,5 +1,11 @@
-const CACHE_NAME = "hello-pwa-v4";
-const ASSETS = ["./", "./index.html", "./manifest.json", "./icon.png"];
+const CACHE_NAME = "hello-pwa-v3";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./catalog.json",
+  "./manifest.json",
+  "./icon.png"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -19,21 +25,34 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+function networkFirst(request, cacheKey) {
+  return fetch(request)
+    .then((response) => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, copy));
+      }
+      return response;
+    })
+    .catch(() =>
+      caches.match(request).then((cached) => cached || caches.match(cacheKey))
+    );
+}
+
 self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  const isCatalogRequest = url.pathname.endsWith("/catalog.json");
   const isHtmlRequest =
     event.request.mode === "navigate" ||
     (event.request.headers.get("accept") || "").includes("text/html");
 
+  if (isCatalogRequest) {
+    event.respondWith(networkFirst(event.request, "./catalog.json"));
+    return;
+  }
+
   if (isHtmlRequest) {
-    event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
-          return response;
-        })
-        .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
-    );
+    event.respondWith(networkFirst(event.request, "./index.html"));
     return;
   }
 
