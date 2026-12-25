@@ -3,27 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hello PWA</title>
+  <title>Edukasaun Timor</title>
   <link rel="manifest" href="./manifest.json" />
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 1.5rem;
+      line-height: 1.4;
+    }
+    #lesson-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin: 1rem 0;
+    }
+    button {
+      text-align: left;
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+    }
+    audio {
+      width: 100%;
+      margin-top: 0.5rem;
+    }
+  </style>
 </head>
 <body>
-  <h1>Hello, world v.4</h1>
+  <h1>Hello, world</h1>
+  <img src="./icon.png" alt="Edukasaun Timor" width="96" height="96" />
   <p id="status">Checking connection...</p>
-<img src="./icon.png" alt="Edukasaun Timor" width="96" height="96" />
 
+  <div id="lesson-list"></div>
+  <audio id="player" controls preload="none"></audio>
 
   <script>
     const statusEl = document.getElementById("status");
-    const updateStatus = () => {
+    const listEl = document.getElementById("lesson-list");
+    const playerEl = document.getElementById("player");
+
+    function updateStatus() {
       statusEl.textContent = navigator.onLine ? "Online" : "Offline (cached)";
-    };
+    }
+
+    updateStatus();
     window.addEventListener("online", updateStatus);
     window.addEventListener("offline", updateStatus);
-    updateStatus();
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("./sw.js");
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
     }
+
+    fetch("./catalog.json")
+      .then((res) => {
+        if (!res.ok) throw new Error("Catalog fetch failed");
+        return res.json();
+      })
+      .then((data) => {
+        data.lessons.forEach((lesson) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = `${lesson.id} — ${lesson.title}`;
+          btn.addEventListener("click", () => {
+            playerEl.src = lesson.file;
+            playerEl.play().catch(() => {});
+          });
+          listEl.appendChild(btn);
+        });
+      })
+      .catch(() => {
+        listEl.textContent = "Could not load catalog.json.";
+      });
   </script>
 </body>
 </html>
