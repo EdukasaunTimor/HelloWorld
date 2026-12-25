@@ -1,4 +1,5 @@
-const CACHE_NAME = "hello-pwa-v3";
+const CACHE_NAME = "hello-pwa-v4";
+const AUDIO_CACHE = "audio-cache-v1";
 const ASSETS = [
   "./",
   "./index.html",
@@ -18,7 +19,7 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key !== CACHE_NAME && key !== AUDIO_CACHE)
           .map((key) => caches.delete(key))
       )
     )
@@ -45,6 +46,7 @@ self.addEventListener("fetch", (event) => {
   const isHtmlRequest =
     event.request.mode === "navigate" ||
     (event.request.headers.get("accept") || "").includes("text/html");
+  const isAudioRequest = /\.(m4a|mp3|ogg|wav)$/i.test(url.pathname);
 
   if (isCatalogRequest) {
     event.respondWith(networkFirst(event.request, "./catalog.json"));
@@ -53,6 +55,15 @@ self.addEventListener("fetch", (event) => {
 
   if (isHtmlRequest) {
     event.respondWith(networkFirst(event.request, "./index.html"));
+    return;
+  }
+
+  if (isAudioRequest) {
+    event.respondWith(
+      caches.open(AUDIO_CACHE).then((cache) =>
+        cache.match(event.request).then((cached) => cached || fetch(event.request))
+      )
+    );
     return;
   }
 
