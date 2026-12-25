@@ -8,27 +8,30 @@
   <style>
     body {
       font-family: system-ui, -apple-system, sans-serif;
-      margin: 1.5rem;
+      margin: 1.25rem;
       line-height: 1.4;
     }
     .filters {
       display: flex;
-      gap: 0.75rem;
+      gap: 0.5rem;
       margin: 1rem 0;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
     }
     label {
       display: flex;
       flex-direction: column;
       gap: 0.25rem;
-      font-size: 0.9rem;
-      flex: 1 1 120px;
+      font-size: 0.85rem;
+      flex: 1 1 0;
+      min-width: 0;
     }
     select {
-      padding: 0.6rem;
+      width: 100%;
+      padding: 0.55rem 0.45rem;
       font-size: 1rem;
+      min-width: 0;
     }
-    #lesson-list {
+    #track-list {
       display: flex;
       flex-direction: column;
       gap: 0.5rem;
@@ -36,8 +39,8 @@
     }
     button {
       text-align: left;
-      padding: 0.75rem 1rem;
-      font-size: 1rem;
+      padding: 0.7rem 0.9rem;
+      font-size: 0.95rem;
     }
     button.active {
       outline: 2px solid currentColor;
@@ -114,23 +117,28 @@
     <label for="grade-select">
       Grade
       <select id="grade-select">
-        <option value="7">Grade 7</option>
-        <option value="8">Grade 8</option>
-        <option value="9">Grade 9</option>
+        <option value="7">7</option>
+        <option value="8">8</option>
+        <option value="9">9</option>
       </select>
     </label>
 
     <label for="period-select">
       Period
       <select id="period-select">
-        <option value="1">Period 1</option>
-        <option value="2">Period 2</option>
-        <option value="3">Period 3</option>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
       </select>
+    </label>
+
+    <label for="lesson-select">
+      Lesson
+      <select id="lesson-select"></select>
     </label>
   </div>
 
-  <div id="lesson-list"></div>
+  <div id="track-list"></div>
   <audio id="player" controls preload="none"></audio>
 
   <section id="transcript-section" aria-label="Audio transcript" hidden>
@@ -160,11 +168,13 @@
   <script>
     const STORAGE_GRADE_KEY = "edukasaun_grade";
     const STORAGE_PERIOD_KEY = "edukasaun_period";
+    const STORAGE_LESSON_KEY = "edukasaun_lesson";
     const AUDIO_CACHE = "audio-cache-v1";
 
     const gradeSelect = document.getElementById("grade-select");
     const periodSelect = document.getElementById("period-select");
-    const listEl = document.getElementById("lesson-list");
+    const lessonSelect = document.getElementById("lesson-select");
+    const trackListEl = document.getElementById("track-list");
     const playerEl = document.getElementById("player");
     const transcriptSectionEl = document.getElementById("transcript-section");
     const transcriptTextEl = document.getElementById("transcript-text");
@@ -174,7 +184,7 @@
     const cacheStatusEl = document.getElementById("cache-status");
 
     let allLessons = [];
-    let activeLessonFile = "";
+    let activeTrackFile = "";
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -185,6 +195,18 @@
     function normalizeNumber(value) {
       const match = String(value ?? "").match(/\d+/);
       return match ? match[0] : "";
+    }
+
+    function extractLessonNumber(entry) {
+      if (entry.lesson !== undefined && entry.lesson !== null && String(entry.lesson).trim() !== "") {
+        return normalizeNumber(entry.lesson);
+      }
+      // Fallback for IDs like K7-1-1-1 -> period 1, lesson 1, part 1
+      const parts = String(entry.id ?? "").match(/\d+/g);
+      if (parts && parts.length >= 3) {
+        return String(Number(parts[2]));
+      }
+      return "1";
     }
 
     function loadSavedFilters() {
@@ -199,8 +221,8 @@
       }
     }
 
-    function updateTranscript(lesson) {
-      const text = lesson && typeof lesson.transcript === "string" ? lesson.transcript.trim() : "";
+    function updateTranscript(entry) {
+      const text = entry && typeof entry.transcript === "string" ? entry.transcript.trim() : "";
       if (!text) {
         transcriptTextEl.textContent = "";
         transcriptSectionEl.hidden = true;
@@ -210,8 +232,8 @@
       transcriptSectionEl.hidden = false;
     }
 
-    function updateVideoPreview(lesson) {
-      const videoId = lesson && typeof lesson.youtubeId === "string" ? lesson.youtubeId.trim() : "";
+    function updateVideoPreview(entry) {
+      const videoId = entry && typeof entry.youtubeId === "string" ? entry.youtubeId.trim() : "";
       if (!videoId) {
         videoIframeEl.removeAttribute("src");
         videoSectionEl.classList.remove("visible");
@@ -230,48 +252,119 @@
       videoNoteEl.textContent = "Previewing via YouTube (streaming only, not cached offline).";
     }
 
-    function renderLessons() {
+    function selectTrack(entry, shouldPlay) {
+      if (!entry || !entry.file) return;
+      activeTrackFile = entry.file;
+      playerEl.src = entry.file;
+      if (shouldPlay) {
+        playerEl.play().catch(() => {});
+      }
+      updateTranscript(entry);
+      updateVideoPreview(entry);
+      renderTracks(currentLessonTracks());
+    }
+
+    function getPeriodEntries() {
+      const selectedGrade = normalizeNumber(gradeSelect.value);
+      const selectedPeriod = normalizeNumber(periodSelect.value);
+
+      return allLessons.filter((entry) => {
+        const hasAudio = typeof entry.file === "string" && entry.file.trim() !== "";
+        return (
+          hasAudio &&
+          normalizeNumber(entry.grade) === selectedGrade &&
+          normalizeNumber(entry.period) === selectedPeriod
+        );
+      });
+    }
+
+    function currentLessonTracks() {
+      const selectedLesson = lessonSelect.value;
+      return getPeriodEntries().filter((entry) => extractLessonNumber(entry) === selectedLesson);
+    }
+
+    function renderTracks(tracks) {
+      trackListEl.innerHTML = "";
+
+      if (tracks.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "empty-state";
+        empty.textContent = "No audio files for this selection.";
+        trackListEl.appendChild(empty);
+        updateTranscript(null);
+        updateVideoPreview(null);
+        return;
+      }
+
+      if (tracks.length === 1) {
+        const only = tracks[0];
+        if (activeTrackFile !== only.file) {
+          activeTrackFile = only.file;
+          playerEl.src = only.file;
+          updateTranscript(only);
+          updateVideoPreview(only);
+        }
+        return;
+      }
+
+      tracks.forEach((entry) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = `${entry.id} — ${entry.title}`;
+        if (entry.file === activeTrackFile) {
+          btn.classList.add("active");
+        }
+        btn.addEventListener("click", () => selectTrack(entry, true));
+        trackListEl.appendChild(btn);
+      });
+    }
+
+    function populateLessonsAndRender(autoPlayFirst) {
       const selectedGrade = normalizeNumber(gradeSelect.value);
       const selectedPeriod = normalizeNumber(periodSelect.value);
 
       localStorage.setItem(STORAGE_GRADE_KEY, selectedGrade);
       localStorage.setItem(STORAGE_PERIOD_KEY, selectedPeriod);
 
-      const matches = allLessons.filter((lesson) => {
-        const lessonGrade = normalizeNumber(lesson.grade);
-        const lessonPeriod = normalizeNumber(lesson.period);
-        return lessonGrade === selectedGrade && lessonPeriod === selectedPeriod;
-      });
+      const entries = getPeriodEntries();
+      const lessonNums = [...new Set(entries.map(extractLessonNumber))].sort(
+        (a, b) => Number(a) - Number(b)
+      );
 
-      listEl.innerHTML = "";
+      lessonSelect.innerHTML = "";
 
-      if (matches.length === 0) {
-        const empty = document.createElement("p");
-        empty.className = "empty-state";
-        empty.textContent = `No audio lessons for Grade ${selectedGrade}, Period ${selectedPeriod} yet.`;
-        listEl.appendChild(empty);
+      if (lessonNums.length === 0) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "—";
+        lessonSelect.appendChild(opt);
+        lessonSelect.disabled = true;
+        renderTracks([]);
         return;
       }
 
-      matches.forEach((lesson) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.textContent = `${lesson.id} — ${lesson.title}`;
-        if (lesson.file === activeLessonFile) {
-          btn.classList.add("active");
-        }
+      lessonSelect.disabled = false;
+      for (const num of lessonNums) {
+        const opt = document.createElement("option");
+        opt.value = num;
+        opt.textContent = num;
+        lessonSelect.appendChild(opt);
+      }
 
-        btn.addEventListener("click", () => {
-          activeLessonFile = lesson.file;
-          playerEl.src = lesson.file;
-          playerEl.play().catch(() => {});
-          updateTranscript(lesson);
-          updateVideoPreview(lesson);
-          renderLessons();
-        });
+      const savedLesson = localStorage.getItem(STORAGE_LESSON_KEY);
+      if (savedLesson && lessonNums.includes(savedLesson)) {
+        lessonSelect.value = savedLesson;
+      } else {
+        lessonSelect.value = lessonNums[0];
+      }
+      localStorage.setItem(STORAGE_LESSON_KEY, lessonSelect.value);
 
-        listEl.appendChild(btn);
-      });
+      const tracks = currentLessonTracks();
+      if (tracks.length > 0 && !tracks.some((t) => t.file === activeTrackFile)) {
+        selectTrack(tracks[0], Boolean(autoPlayFirst));
+      } else {
+        renderTracks(tracks);
+      }
     }
 
     async function syncAudioInBackground(lessons) {
@@ -281,6 +374,7 @@
       let cachedCount = 0;
 
       for (const lesson of lessons) {
+        if (!lesson.file) continue;
         const existing = await cache.match(lesson.file);
         if (existing) {
           cachedCount += 1;
@@ -304,8 +398,17 @@
     }
 
     loadSavedFilters();
-    gradeSelect.addEventListener("change", renderLessons);
-    periodSelect.addEventListener("change", renderLessons);
+    gradeSelect.addEventListener("change", () => populateLessonsAndRender(false));
+    periodSelect.addEventListener("change", () => populateLessonsAndRender(false));
+    lessonSelect.addEventListener("change", () => {
+      localStorage.setItem(STORAGE_LESSON_KEY, lessonSelect.value);
+      const tracks = currentLessonTracks();
+      if (tracks.length > 0) {
+        selectTrack(tracks[0], false);
+      } else {
+        renderTracks([]);
+      }
+    });
 
     fetch("./catalog.json")
       .then((res) => {
@@ -314,11 +417,11 @@
       })
       .then((data) => {
         allLessons = Array.isArray(data.lessons) ? data.lessons : [];
-        renderLessons();
+        populateLessonsAndRender(false);
         syncAudioInBackground(allLessons);
       })
       .catch(() => {
-        listEl.textContent = "Could not load catalog.json.";
+        trackListEl.textContent = "Could not load catalog.json.";
       });
   </script>
 </body>
